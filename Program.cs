@@ -1,3 +1,4 @@
+
 using System;
 using System.Drawing;
 using System.Windows.Forms;
@@ -16,163 +17,234 @@ internal static class Program
 
 public sealed class PrankForm : Form
 {
-    private readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
-    private int elapsed;
-    private int frame;
-    private string phase = "cmd";
+    private enum Phase
+    {
+        Countdown,
+        Terminal,
+        Black,
+        Blue,
+        Restart,
+        Reveal
+    }
+
+    private Phase currentPhase = Phase.Countdown;
+    private readonly Timer timer = new() { Interval = 1000 };
+    private int remaining = 10;
+    private int elapsed = 0;
 
     public PrankForm()
     {
-        Text = "Windows System Simulation";
-        BackColor = Color.Black;
-        ForeColor = Color.White;
+        Text = "Windows Prank Simulator";
         FormBorderStyle = FormBorderStyle.None;
         WindowState = FormWindowState.Maximized;
         TopMost = true;
         KeyPreview = true;
+        Cursor = Cursors.Default;
         DoubleBuffered = true;
-        Cursor = Cursors.None;
+        BackColor = Color.Black;
+
+        timer.Tick += Timer_Tick;
+        timer.Start();
 
         KeyDown += (_, e) =>
         {
             if (e.KeyCode == Keys.Escape)
                 Close();
         };
-
-        timer.Tick += (_, _) =>
-        {
-            elapsed++;
-            frame++;
-            if (phase == "cmd" && elapsed >= 10) SetPhase("black");
-            else if (phase == "black" && elapsed >= 2) SetPhase("bsod");
-            else if (phase == "bsod" && elapsed >= 5) SetPhase("restart");
-            else if (phase == "restart" && elapsed >= 4) SetPhase("reveal");
-            Invalidate();
-        };
-
-        Shown += (_, _) => timer.Start();
     }
 
-    private void SetPhase(string next)
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
-        phase = next;
+        if (keyData == Keys.Escape)
+        {
+            Close();
+            return true;
+        }
+
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    private void Timer_Tick(object? sender, EventArgs e)
+    {
+        elapsed++;
+        remaining--;
+
+        if (remaining <= 0)
+        {
+            switch (currentPhase)
+            {
+                case Phase.Countdown:
+                    ChangePhase(Phase.Terminal, 5);
+                    break;
+
+                case Phase.Terminal:
+                    ChangePhase(Phase.Black, 2);
+                    break;
+
+                case Phase.Black:
+                    ChangePhase(Phase.Blue, 5);
+                    break;
+
+                case Phase.Blue:
+                    ChangePhase(Phase.Restart, 4);
+                    break;
+
+                case Phase.Restart:
+                    ChangePhase(Phase.Reveal, 0);
+                    timer.Stop();
+                    break;
+            }
+        }
+
+        Invalidate();
+    }
+
+    private void ChangePhase(Phase phase, int seconds)
+    {
+        currentPhase = phase;
+        remaining = seconds;
         elapsed = 0;
-        if (phase == "reveal")
-            Cursor = Cursors.Default;
         Invalidate();
     }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        Graphics g = e.Graphics;
-        g.Clear(phase switch
-        {
-            "black" or "restart" => Color.Black,
-            "bsod" => Color.FromArgb(0, 120, 215),
-            "reveal" => Color.FromArgb(16, 16, 16),
-            _ => Color.FromArgb(5, 5, 5)
-        });
 
-        if (phase == "cmd") DrawFakeTerminals(g);
-        else if (phase == "black") DrawCentered(g, "", 28, Color.White);
-        else if (phase == "bsod") DrawBlueScreen(g);
-        else if (phase == "restart") DrawRestart(g);
-        else if (phase == "reveal") DrawReveal(g);
+        Graphics g = e.Graphics;
+        g.Clear(Color.Black);
+
+        switch (currentPhase)
+        {
+            case Phase.Countdown:
+                DrawCentered(g, "WINDOWS SECURITY SIMULATION",
+                    30, Color.Cyan, 0.25f);
+
+                DrawCentered(g, "Initializing...",
+                    24, Color.White, 0.40f);
+
+                DrawCentered(g, remaining.ToString(),
+                    75, Color.Lime, 0.52f);
+                break;
+
+            case Phase.Terminal:
+                DrawTerminal(g);
+                break;
+
+            case Phase.Black:
+                g.Clear(Color.Black);
+                break;
+
+            case Phase.Blue:
+                g.Clear(Color.FromArgb(0, 90, 180));
+
+                DrawCentered(g, ":(",
+                    100, Color.White, 0.25f);
+
+                DrawCentered(g, "SIMULATED SYSTEM ERROR",
+                    30, Color.White, 0.43f);
+
+                DrawCentered(g, "This is a visual prank only.",
+                    20, Color.White, 0.55f);
+
+                DrawCentered(g, "No real system error occurred.",
+                    17, Color.White, 0.62f);
+                break;
+
+            case Phase.Restart:
+                DrawCentered(g, "Restarting simulation...",
+                    32, Color.White, 0.40f);
+
+                DrawCentered(g, remaining + " seconds",
+                    24, Color.Lime, 0.52f);
+
+                DrawProgress(g, elapsed, 4);
+                break;
+
+            case Phase.Reveal:
+                g.Clear(Color.Black);
+
+                DrawCentered(g, "HAHA! PRANK LANG! 😂",
+                    48, Color.Lime, 0.35f);
+
+                DrawCentered(g, "WALA GYUD NAHITABO SA IMONG COMPUTER!",
+                    23, Color.White, 0.48f);
+
+                DrawCentered(g, "Press ESC to exit",
+                    20, Color.Yellow, 0.62f);
+                break;
+        }
+
+        if (currentPhase != Phase.Reveal)
+        {
+            DrawCentered(g, "VISUAL SIMULATION ONLY  |  PRESS ESC TO EXIT",
+                13, Color.LightGray, 0.94f);
+        }
     }
 
-    private void DrawFakeTerminals(Graphics g)
+    private void DrawTerminal(Graphics g)
     {
-        int w = Math.Max(330, ClientSize.Width / 2 - 55);
-        int h = Math.Max(145, ClientSize.Height / 3);
-        Rectangle[] panels =
-        {
-            new(20, 25, w, h),
-            new(ClientSize.Width - w - 20, 45, w, h),
-            new(35, ClientSize.Height - h - 30, w, h),
-            new(ClientSize.Width - w - 35, ClientSize.Height - h - 25, w, h)
-        };
+        using Font font = new("Consolas", 20, FontStyle.Regular);
 
         string[] lines =
         {
-            "> Initializing visual diagnostic...",
-            "> Checking simulated components...",
-            "> Loading display animation modules...",
-            "> STATUS: SIMULATION ONLY",
-            "> No system changes are being made..."
+            "Microsoft Windows [Version 10.0]",
+            "(c) Microsoft Corporation. All rights reserved.",
+            "",
+            "C:\\Users\\Guest> Starting visual simulation...",
+            "Checking fictional system status...",
+            "Loading pretend security interface...",
+            "Scanning demo files...",
+            "STATUS: SIMULATION RUNNING",
+            "",
+            "This is NOT a real command prompt."
         };
 
-        using var panelBrush = new SolidBrush(Color.FromArgb(8, 8, 8));
-        using var titleBrush = new SolidBrush(Color.FromArgb(38, 38, 38));
-        using var borderPen = new Pen(Color.Gray, 1);
-        using var whiteBrush = new SolidBrush(Color.White);
-        using var greenBrush = new SolidBrush(Color.FromArgb(54, 255, 117));
-        using var font = new Font("Consolas", 10);
-        using var titleFont = new Font("Consolas", 9);
+        float y = 50;
 
-        foreach (Rectangle r in panels)
+        foreach (string line in lines)
         {
-            g.FillRectangle(panelBrush, r);
-            g.DrawRectangle(borderPen, r);
-            g.FillRectangle(titleBrush, r.X, r.Y, r.Width, 26);
-            g.DrawString("Administrator: Visual Simulation", titleFont, whiteBrush, r.X + 9, r.Y + 6);
-            for (int i = 0; i < lines.Length; i++)
-                g.DrawString(lines[(i + frame) % lines.Length], font, greenBrush,
-                    r.X + 10, r.Y + 39 + i * 20);
+            g.DrawString(line, font, Brushes.LimeGreen, 45, y);
+            y += 38;
         }
-
-        DrawCentered(g, "SYSTEM DIAGNOSTICS", ClientSize.Height / 2,
-            Color.White, 22, FontStyle.Bold);
-        DrawCentered(g, $"Simulation sequence: {elapsed}/10 seconds",
-            ClientSize.Height - 28, Color.LightGray, 11);
     }
 
-    private void DrawBlueScreen(Graphics g)
+    private void DrawProgress(Graphics g, int progress, int total)
     {
-        using var face = new Font("Segoe UI", 88);
-        using var body = new Font("Segoe UI", 19);
-        using var small = new Font("Segoe UI", 12);
-        using var brush = new SolidBrush(Color.White);
+        int width = Math.Min(500, ClientSize.Width - 80);
+        int x = (ClientSize.Width - width) / 2;
+        int y = (int)(ClientSize.Height * 0.65);
 
-        g.DrawString(":(", face, brush, ClientSize.Width / 2 - 70, ClientSize.Height / 4);
-        string message =
-            "Your PC ran into a problem and needs to restart.\n\n" +
-            "This is only a visual prank simulation.\nNo error occurred.";
-        SizeF size = g.MeasureString(message, body);
-        g.DrawString(message, body, brush,
-            (ClientSize.Width - size.Width) / 2, ClientSize.Height / 2);
-        DrawCentered(g, "Simulated progress: 100%   |   Press ESC to exit",
-            ClientSize.Height - 90, Color.White, 12);
+        using Pen border = new(Color.White, 2);
+        using SolidBrush fill = new(Color.LimeGreen);
+
+        g.DrawRectangle(border, x, y, width, 25);
+
+        int filled = (int)(width * Math.Clamp(
+            (float)progress / total, 0f, 1f));
+
+        g.FillRectangle(fill, x + 2, y + 2,
+            Math.Max(0, filled - 4), 21);
     }
 
-    private void DrawRestart(Graphics g)
+    private void DrawCentered(
+        Graphics g,
+        string text,
+        float fontSize,
+        Color color,
+        float verticalPosition)
     {
-        DrawCentered(g, "Windows", ClientSize.Height / 2 - 45, Color.White, 34);
-        DrawCentered(g, "Restarting... (simulation only)",
-            ClientSize.Height / 2 + 15, Color.White, 15);
-        string dots = new string('●', (frame % 3) + 1);
-        DrawCentered(g, dots, ClientSize.Height / 2 + 55, Color.White, 17);
-        DrawCentered(g, "Press ESC to exit at any time",
-            ClientSize.Height - 45, Color.LightGray, 11);
-    }
+        using Font font = new(
+            "Arial", fontSize, FontStyle.Bold);
 
-    private void DrawReveal(Graphics g)
-    {
-        DrawCentered(g, "YOU'VE BEEN PRANKED!", ClientSize.Height / 2 - 35,
-            Color.FromArgb(54, 255, 117), 34, FontStyle.Bold);
-        DrawCentered(g, "Nothing happened to your computer.",
-            ClientSize.Height / 2 + 25, Color.White, 19);
-        DrawCentered(g, "Press ESC to close this prank.",
-            ClientSize.Height / 2 + 70, Color.White, 14);
-    }
+        using SolidBrush brush = new(color);
 
-    private void DrawCentered(Graphics g, string text, int y, Color color,
-        float size = 18, FontStyle style = FontStyle.Regular)
-    {
-        using var font = new Font("Segoe UI", size, style);
-        using var brush = new SolidBrush(color);
-        SizeF measured = g.MeasureString(text, font);
-        g.DrawString(text, font, brush, (ClientSize.Width - measured.Width) / 2, y);
+        SizeF size = g.MeasureString(text, font);
+
+        float x = (ClientSize.Width - size.Width) / 2;
+        float y = ClientSize.Height * verticalPosition;
+
+        g.DrawString(text, font, brush, x, y);
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
