@@ -1,4 +1,4 @@
-.github/workflows/build.yml
+
 name: Build Windows Prank Simulator
 
 on:
